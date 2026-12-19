@@ -1,0 +1,187 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import net from 'node:net'
+import path from 'node:path'
+import { spawn } from 'node:child_process'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { chromium } from 'playwright-core'
+import { JsonRpcProvider } from 'ethers'
+
+const root = path.resolve(new URL('..', import.meta.url).pathname)
+const upstream = process.env.FORK_RPC_URL || 'https://ethereum-rpc.publicnode.com'
+const remote = new JsonRpcProvider(upstream)
+let anvil, server, local, browser
+let anvilErrors = ''
+const output = path.join(root, 'test-output')
+fs.mkdirSync(output, { recursive: true })
+
+async function port() {
+  const socket = net.createServer()
+  await new Promise(resolve => socket.listen(0, '127.0.0.1', resolve))
+  const value = socket.address().port
+  await new Promise(resolve => socket.close(resolve))
+  return value
+}
+async function waitReady(url, jsonRpc = false) {
+  for (let count = 0; count < 80; count++) {
+    try {
+      const response = await fetch(url, jsonRpc ? { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'web3_clientVersion', params: [] }), signal: AbortSignal.timeout(1000) } : { signal: AbortSignal.timeout(1000) })
+      if (response.ok && (!jsonRpc || /anvil/i.test((await response.json()).result))) return
+    } catch {}
+    await sleep(500)
+  }
+  throw new Error('Local test service did not start: ' + anvilErrors.slice(-700))
+}
+
+try {
+  const block = await remote.getBlockNumber()
+  const forkPort = await port(), webPort = await port()
+  const forkUrl = `http://127.0.0.1:${forkPort}`, webUrl = `http://127.0.0.1:${webPort}`
+  anvil = spawn(process.env.ANVIL_BIN || 'anvil', ['--fork-url', upstream, '--fork-block-number', String(block), '--chain-id', '1',
+    '--host', '127.0.0.1', '--port', String(forkPort), '--silent'], { stdio: ['ignore', 'ignore', 'pipe'] })
+  anvil.stderr.on('data', data => { anvilErrors = (anvilErrors + String(data)).slice(-4000) })
+  await waitReady(forkUrl, true)
+  local = new JsonRpcProvider(forkUrl, undefined, { cacheTimeout: -1 })
+  assert.match(await local.send('web3_clientVersion', []), /anvil/i)
+  await local.send('evm_increaseTime', [3601]); await local.send('evm_mine', [])
+  const accounts = await local.send('eth_accounts', [])
+  const initialNonce = await local.getTransactionCount(accounts[0], 'latest')
+  server = spawn(process.execPath, ['scripts/serve.mjs'], { cwd: root, env: { ...process.env, PORT: String(webPort) }, stdio: 'ignore' })
+  await waitReady(webUrl)
+  browser = await chromium.launch({ headless: true, ...(process.env.CHROME_BIN ? { executablePath: process.env.CHROME_BIN } : { channel: 'chrome' }) })
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1050 }, deviceScaleFactor: 1 })
+  let forwardedTransactions = 0
+  const routeRPC = async route => {
+    if (route.request().method() === 'OPTIONS') { await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: '' }); return }
+    const body = route.request().postData()
+    const requests = JSON.parse(body)
+    for (const request of Array.isArray(requests) ? requests : [requests]) {
+      if (request.method === 'eth_sendTransaction' || request.method === 'eth_sendRawTransaction') forwardedTransactions++
+    }
+    // ALL browser RPC traffic is redirected to the verified local Anvil, never the mainnet upstream.
+    const response = await fetch(forkUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })
+    await route.fulfill({ status: 200, headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*' }, body: await response.text() })
+  }
+  await context.route('https://ethereum-rpc.publicnode.com/**', routeRPC)
+  await context.route('https://rpc.mevblocker.io/**', routeRPC)
+  await context.addInitScript(({ accounts }) => {
+    const listeners = {}
+    window.__walletTest = { account: accounts[0], chainId: '0x1', calls: [], rejectConnect: false, rejectTransaction: false,
+      emit(event, value) { for (const fn of listeners[event] || []) fn(value) } }
+    const provider = {
+      on(event, handler) { (listeners[event] ||= []).push(handler) },
+      removeListener(event, handler) { listeners[event] = (listeners[event] || []).filter(fn => fn !== handler) },
+      async request({ method, params = [] }) {
+        const state = window.__walletTest
+        state.calls.push(method)
+        if (method === 'eth_chainId') return state.chainId
+        if (method === 'eth_accounts') return [state.account]
+        if (method === 'eth_requestAccounts') {
+          if (state.rejectConnect) { state.rejectConnect = false; throw Object.assign(new Error('User rejected'), { code: 4001 }) }
+          return [state.account]
+        }
+        if (method === 'wallet_switchEthereumChain') { state.chainId = params[0].chainId; state.emit('chainChanged', state.chainId); return null }
+        if (method === 'eth_sendTransaction' && state.rejectTransaction) { state.rejectTransaction = false; throw Object.assign(new Error('User rejected'), { code: 4001 }) }
+        const result = await (await fetch('https://ethereum-rpc.publicnode.com/', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 777, method, params })
+        })).json()
+        if (result.error) throw Object.assign(new Error(result.error.message), { code: result.error.code })
+        return result.result
+      }
+    }
+    const detail = { info: { uuid: 'local-fork-wallet-test', name: '本地分叉测试钱包', rdns: 'test.anvil' }, provider }
+    window.addEventListener('eip6963:requestProvider', () => window.dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail })))
+  }, { accounts })
+  const page = await context.newPage()
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.goto(webUrl)
+  await page.locator('#verifiedLabel.verified').waitFor({ timeout: 120000 })
+  const totalRows = await page.locator('#poolRows tr').count()
+  assert(totalRows > 4)
+  const dueCount = await page.locator('#poolRows .status-label').filter({ hasText: '待刷新' }).count()
+  assert(dueCount > 0)
+  assert.equal(forwardedTransactions, 0)
+  await page.screenshot({ path: path.join(output, 'desktop.png'), fullPage: true })
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'Mobile page must not overflow horizontally')
+  await page.screenshot({ path: path.join(output, 'mobile.png'), fullPage: true })
+  await page.setViewportSize({ width: 1440, height: 1050 })
+  await page.locator('[data-scope=eth]').click()
+  assert.equal(await page.locator('#poolRows tr').count(), 4)
+  await page.locator('#onlyDue').check()
+  assert.equal(await page.locator('#poolRows tr').count(), 3)
+  await page.locator('#onlyDue').uncheck()
+  await page.locator('[data-scope=all]').click()
+
+  await page.evaluate(() => { window.__walletTest.rejectConnect = true })
+  await page.locator('#walletButton').click()
+  await page.getByRole('button', { name: /本地分叉测试钱包/ }).click()
+  await page.locator('#walletMessage').filter({ hasText: '取消' }).waitFor()
+  assert.equal(forwardedTransactions, 0)
+  await page.getByRole('button', { name: /本地分叉测试钱包/ }).click()
+  await page.locator('#walletDialog').waitFor({ state: 'hidden' })
+
+  await page.evaluate(() => { window.__walletTest.chainId = '0x38'; window.__walletTest.emit('chainChanged', '0x38') })
+  await page.locator('#previewButton').click()
+  await page.locator('#previewDialog[open]').waitFor({ timeout: 120000 })
+  assert(await page.evaluate(() => window.__walletTest.calls.includes('wallet_switchEthereumChain')))
+  assert.match(await page.locator('#previewContent').innerText(), /0 ETH/)
+  await page.screenshot({ path: path.join(output, 'preview.png'), fullPage: true })
+  await page.evaluate(account => { window.__walletTest.account = account; window.__walletTest.emit('accountsChanged', [account]) }, accounts[1])
+  await page.locator('#previewDialog').waitFor({ state: 'hidden' })
+  assert.equal(forwardedTransactions, 0)
+  await page.evaluate(account => { window.__walletTest.account = account; window.__walletTest.emit('accountsChanged', [account]) }, accounts[0])
+
+  await page.locator('#previewButton').click()
+  await page.locator('#previewDialog[open]').waitFor({ timeout: 120000 })
+  await page.evaluate(() => { window.__walletTest.rejectTransaction = true })
+  await page.locator('#sendButton').click()
+  await page.locator('#previewMessage').filter({ hasText: '取消' }).waitFor()
+  assert.equal(forwardedTransactions, 0)
+  await page.locator('#cancelPreview').click()
+
+  await page.locator('#previewButton').click()
+  await page.locator('#previewDialog[open]').waitFor({ timeout: 120000 })
+  await page.locator('#sendButton').click()
+  await page.locator('#transactionsSection').waitFor({ state: 'visible', timeout: 120000 })
+  await local.send('evm_mine', [])
+  await page.locator('#checkTransactions').click()
+  await page.getByText('已确认并核对缓存', { exact: true }).waitFor({ timeout: 120000 })
+  assert.equal(forwardedTransactions, 1)
+  assert.equal(await local.getTransactionCount(accounts[0], 'latest'), initialNonce + 1)
+  const record = await page.evaluate(() => JSON.parse(localStorage.getItem('tornado.fee-wallet.transactions.v1'))[0])
+  assert.equal(record.status, 'confirmed')
+  assert.equal(record.updatedFees.length, dueCount)
+  const tx = await local.getTransaction(record.hash)
+  assert.equal(tx.value, 0n)
+  assert.equal(tx.to.toLowerCase(), '0x5f6c97c6ad7bdd0ae7e0dd4ca33a4ed3fdabd4d7')
+  await page.screenshot({ path: path.join(output, 'confirmed.png'), fullPage: true })
+  await page.reload()
+  await page.locator('#verifiedLabel.verified').waitFor({ timeout: 120000 })
+  await page.getByText('已确认并核对缓存', { exact: true }).waitFor()
+  assert.equal(forwardedTransactions, 1)
+  assert.deepEqual(errors, [])
+  const report = {
+    status: 'passed', environment: 'Headless Chrome, isolated profile, mock EIP-1193 wallet + local Anvil mainnet fork',
+    forkBlock: block, enabledInstances: totalRows, updatedInstances: record.updatedFees.length,
+    browserWalletTransactions: forwardedTransactions, mainnetTransactions: 0,
+    checks: ['desktop render', 'mobile no page overflow', 'asset and due filters', 'wallet connection cancellation',
+      'network switch', 'account-change invalidates preview', 'transaction cancellation without broadcast',
+      'zero ETH value + fixed updateFees target', 'two confirmations and event/storage verification', 'record recovery on reload'],
+    consoleErrors: errors, screenshots: ['desktop.png', 'mobile.png', 'preview.png', 'confirmed.png']
+  }
+  fs.writeFileSync(path.join(output, 'browser-report.json'), JSON.stringify(report, null, 2) + '\n')
+  console.log(JSON.stringify(report, null, 2))
+} finally {
+  await browser?.close()
+  local?.destroy(); remote.destroy()
+  for (const child of [server, anvil]) {
+    if (child && child.exitCode === null) {
+      child.kill('SIGTERM')
+      await Promise.race([new Promise(resolve => child.once('exit', resolve)), sleep(2000)])
+      if (child.exitCode === null) child.kill('SIGKILL')
+    }
+  }
+}

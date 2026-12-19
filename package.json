@@ -1,0 +1,15 @@
+{
+  "name": "tornado-fee-wallet-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/serve.mjs",
+    "test": "node --test test/*.test.mjs",
+    "test:browser": "node test/browser.mjs"
+  },
+  "dependencies": { "ethers": "6.18.0" },
+  "devDependencies": { "playwright-core": "1.66.1" }
+}

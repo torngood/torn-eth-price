@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b131a">
+  <meta name="description" content="查看 Tornado Cash 协议收费缓存，通过浏览器钱包预览并更新链上费用。">
+  <title>Tornado · 协议费用更新</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="Tornado 费用更新首页">
+      <svg class="brand-mark" viewBox="0 0 40 40" fill="none" aria-hidden="true"><path d="M31 9H9M28 16H12M25 23H15M22 30h-4" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/><path d="M34 5c-3 3-2 7-6 10s-2 7-6 10-2 7-5 10" stroke="currentColor" stroke-width="1.5" opacity=".45"/></svg>
+      <span><strong>TORNADO</strong><span class="brand-caption">协议费用更新</span></span>
+    </a>
+    <nav class="header-actions" aria-label="账户和网络">
+      <span class="network"><svg viewBox="0 0 18 24" aria-hidden="true"><path fill="currentColor" d="M9 0 0 14l9 5 9-5L9 0Zm0 21-9-5 9 8 9-8-9 5Z"/></svg>Ethereum <span class="desktop-only">主网</span></span>
+      <button id="walletButton" class="button wallet-button">连接钱包</button>
+    </nav>
+  </header>
+
+  <main class="page">
+    <section class="intro">
+      <div><p class="eyebrow">FEE MANAGER</p><h1>让协议费用跟上链上价格<span>。</span></h1><p class="intro-copy">查看缓存偏差，使用钱包刷新。费用上涨与下跌采用相同的更新标准。</p></div>
+      <a class="contract-link" href="https://etherscan.io/address/0x5f6c97c6ad7bdd0ae7e0dd4ca33a4ed3fdabd4d7#code" target="_blank" rel="noopener noreferrer"><span id="verifiedLabel" class="contract-state">正在核对合约</span><span class="mono">0x5f6c…D4D7</span></a>
+    </section>
+
+    <div id="notice" class="notice" role="status" hidden></div>
+
+    <section class="metrics" aria-label="链上概览">
+      <article class="metric"><span class="metric-label">WETH / TORN 参考价</span><strong id="priceMetric">—</strong><span id="priceCaption" class="metric-note">按合约 TWAP 费用推算</span></article>
+      <article class="metric"><span class="metric-label">需要刷新的池子</span><strong id="dueMetric">—<small> / —</small></strong><span class="metric-note">偏差 ≥ 1% 或缓存超过 1 小时</span></article>
+      <article class="metric"><span class="metric-label">最久未刷新</span><strong id="ageMetric">—</strong><span class="metric-note">仅统计有协议费用的池子</span></article>
+      <article class="metric"><span class="metric-label">读取区块</span><strong id="blockMetric" class="block-number">—</strong><span id="readCaption" class="metric-note">正在获取主网数据</span></article>
+    </section>
+
+    <div class="workspace">
+      <section class="panel pools-panel" aria-labelledby="poolsTitle">
+        <div class="panel-heading"><div><h2 id="poolsTitle">池子费用</h2><p>每笔提款扣除的协议费用，单位 TORN</p></div><button id="refreshButton" class="button button-quiet"><svg class="refresh-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16 7a6.5 6.5 0 1 0 .3 5M16 2v5h-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>刷新数据</span></button></div>
+        <div class="table-toolbar"><div class="tabs" role="group" aria-label="池子资产筛选"><button class="tab active" data-scope="all" aria-pressed="true">全部资产</button><button class="tab" data-scope="eth" aria-pressed="false">ETH 池</button></div><label class="toggle-label"><input id="onlyDue" type="checkbox">只看需要刷新</label></div>
+        <div class="table-scroll"><table><thead><tr><th class="select-cell"><input id="selectVisible" type="checkbox" aria-label="选择当前列表的全部可更新池子"></th><th>池子</th><th class="numeric">缓存费用</th><th class="numeric">当前计算</th><th class="numeric">偏差</th><th>缓存时间</th><th>状态</th></tr></thead><tbody id="poolRows"><tr><td colspan="7" class="empty-table"><span class="loading-ring"></span>正在读取合约和池子数据</td></tr></tbody></table></div>
+        <div class="table-footer"><span id="tableCount">— 个池子</span><button id="selectDueButton" class="text-button">选择需刷新的池子</button></div>
+      </section>
+
+      <aside class="panel update-panel" aria-labelledby="updateTitle">
+        <div class="update-icon" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M9 5h14l5 8-12 15L4 13l5-8Z" stroke="currentColor" stroke-width="1.5"/><path d="M4 13h24M9 5l7 23 7-23" stroke="currentColor" stroke-width="1.5"/></svg></div>
+        <h2 id="updateTitle">本次更新</h2><p class="aside-copy">选择池子后，先查看交易详情，再使用钱包确认。</p>
+        <dl class="selection-stats"><div><dt>已选池子</dt><dd id="selectedCount">0 <span>个</span></dd></div><div><dt>更新方式</dt><dd>单笔链上交易</dd></div><div><dt>支付资产</dt><dd>ETH <span>· 仅 GAS</span></dd></div></dl>
+        <div id="selectionTags" class="selection-tags"></div>
+        <button id="previewButton" class="button button-primary primary-wide" disabled>等待链上数据</button>
+        <p class="wallet-footnote"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m8 1 5.5 2v4.5c0 3-3.5 5.5-5.5 7-2-1.5-5.5-4-5.5-7V3L8 1Z" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="m5.5 7.8 1.6 1.6 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>签名由你的钱包完成</p>
+        <div class="method-note"><strong>更新的是什么？</strong><p>刷新 FeeManager 中缓存的 TORN 协议扣费。价格来自 Uniswap TWAP，交易不会兑换资产。</p></div>
+      </aside>
+    </div>
+
+    <section id="transactionsSection" class="panel transactions-panel" hidden><div class="panel-heading"><div><h2>交易记录</h2><p>提交、确认和更新结果分别记录</p></div><button id="checkTransactions" class="text-button">检查状态</button></div><div id="transactionRows"></div></section>
+
+    <footer class="page-footer"><span>费用来源于链上合约 · 页面每分钟自动刷新</span><span id="policyCaption">更新间隔至少 5 分钟</span></footer>
+  </main>
+
+  <dialog id="walletDialog" class="modal wallet-modal" aria-labelledby="walletDialogTitle"><div class="modal-heading"><div><p class="eyebrow">BROWSER WALLET</p><h2 id="walletDialogTitle">选择你的钱包</h2></div><button class="icon-button" data-close="walletDialog" aria-label="关闭钱包选择">×</button></div><p class="dialog-copy">连接仅用于查看地址。提交更新时，钱包会单独请求交易确认。</p><div id="walletList" class="wallet-list"></div><p id="walletMessage" class="dialog-message" role="status"></p><button id="disconnectButton" class="button button-quiet primary-wide" hidden>断开网页连接</button></dialog>
+
+  <dialog id="previewDialog" class="modal preview-modal" aria-labelledby="previewTitle"><div class="modal-heading"><div><p class="eyebrow">REVIEW TRANSACTION</p><h2 id="previewTitle">确认本次更新</h2></div><button class="icon-button" data-close="previewDialog" aria-label="关闭交易预览">×</button></div><p class="dialog-copy">更新费用缓存，ETH 转账金额为 0。实际 GAS 费用以钱包显示为准。</p><div id="previewContent"></div><p id="previewMessage" class="dialog-message" role="status"></p><div class="modal-actions"><button id="cancelPreview" class="button button-quiet">返回检查</button><button id="sendButton" class="button button-primary">在钱包中确认</button></div></dialog>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script src="./assets/ethers.umd.min.js"></script>
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>
