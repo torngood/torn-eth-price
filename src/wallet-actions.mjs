@@ -86,7 +86,26 @@ export async function submitUpdate(rpcProvider, injectedProvider, preview) {
 
 export async function inspectUpdate(rpcProvider, record, confirmations = 2) {
   const receipt = await rpcProvider.getTransactionReceipt(record.hash)
-  if (!receipt) return { status: 'submitted', confirmations: 0 }
+  if (!receipt) {
+    const tx = await rpcProvider.getTransaction(record.hash)
+    // Remember only an exact, observed nonce; never guess from pending count.
+    const nonce = tx && tx.from.toLowerCase() === record.account.toLowerCase()
+      ? tx.nonce : record.nonce
+    if (Number.isSafeInteger(nonce) && nonce >= 0) {
+      const head = await rpcProvider.getBlockNumber()
+      const safeBlock = Math.max(0, head - Math.max(1, confirmations) + 1)
+      const minedNonce = await rpcProvider.getTransactionCount(record.account, safeBlock)
+      if (minedNonce > nonce) {
+        // Recheck original receipt to avoid a race while the block is mined.
+        const original = await rpcProvider.getTransactionReceipt(record.hash)
+        if (!original) return { status: 'replaced', nonce, confirmations: 0,
+          message: '原交易的 nonce 已被另一笔链上交易使用（可能是取消或加速替换）。请核对钱包记录及最新费用。' }
+        return { status: 'confirming', nonce, confirmations: 0 }
+      }
+      return { status: record.status === 'tracking-paused' ? 'tracking-paused' : 'submitted', nonce, confirmations: 0 }
+    }
+    return { status: record.status === 'tracking-paused' ? 'tracking-paused' : 'submitted', confirmations: 0 }
+  }
   const head = await rpcProvider.getBlockNumber()
   const count = Math.max(0, head - receipt.blockNumber + 1)
   if (receipt.status !== 1) return { status: 'reverted', confirmations: count, gasCostETH: formatEther(receipt.gasUsed * receipt.gasPrice) }
@@ -119,6 +138,7 @@ export async function inspectUpdate(rpcProvider, record, confirmations = 2) {
 }
 
 export function isPending(record) { return ['submitted', 'confirming'].includes(record.status) }
+export function isTracked(record) { return isPending(record) || record.status === 'tracking-paused' }
 
 export function humanWalletError(error) {
   const code = error?.code ?? error?.info?.error?.code

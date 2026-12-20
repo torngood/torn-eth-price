@@ -64,6 +64,8 @@
 
   <dialog id="previewDialog" class="modal preview-modal" aria-labelledby="previewTitle"><div class="modal-heading"><div><p class="eyebrow">REVIEW TRANSACTION</p><h2 id="previewTitle">确认本次更新</h2></div><button class="icon-button" data-close="previewDialog" aria-label="关闭交易预览">×</button></div><p class="dialog-copy">更新费用缓存，ETH 转账金额为 0。实际 GAS 费用以钱包显示为准。</p><div id="previewContent"></div><p id="previewMessage" class="dialog-message" role="status"></p><div class="modal-actions"><button id="cancelPreview" class="button button-quiet">返回检查</button><button id="sendButton" class="button button-primary">在钱包中确认</button></div></dialog>
 
+  <dialog id="releaseDialog" class="modal wallet-modal" aria-labelledby="releaseTitle"><div class="modal-heading"><h2 id="releaseTitle">解除交易等待？</h2><button class="icon-button" data-close="releaseDialog" aria-label="关闭">×</button></div><p class="dialog-copy">请先确认钱包中的原交易已经取消或替换。解除网页等待不会取消链上交易。如果原交易仍有效，两笔交易可能都执行并产生 GAS。原交易记录仍将保留并继续检查回执。</p><div class="modal-actions"><button class="button button-quiet" data-close="releaseDialog">继续等待</button><button id="confirmRelease" class="button button-primary">确认解除等待</button></div></dialog>
+
   <div id="toast" class="toast" role="status" hidden></div>
   <script src="./assets/ethers.umd.min.js"></script>
   <script type="module" src="./app.mjs"></script>

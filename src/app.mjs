@@ -1,6 +1,6 @@
 import { TARGET } from './shared/protocol.mjs'
 import { connectAndRead } from './shared/reader.mjs'
-import { walletAccount, assertWalletMainnet, prepareUpdate, submitUpdate, inspectUpdate, isPending, humanWalletError } from './wallet-actions.mjs'
+import { walletAccount, assertWalletMainnet, prepareUpdate, submitUpdate, inspectUpdate, isPending, isTracked, humanWalletError } from './wallet-actions.mjs'
 
 const $ = id => document.getElementById(id)
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]))
@@ -13,7 +13,7 @@ const state = { snapshot: null, provider: null, fresh: false, loading: false, bu
   selected: new Set(), manual: false, filter: 'all', onlyDue: false,
   wallets: new Map(), injected: null, account: null, chainId: null, preview: null,
   walletListeners: null, records: [], checking: false }
-let toastTimer, connectAfterSelect = false
+let toastTimer, connectAfterSelect = false, releaseHash = null
 
 function toast(text) {
   $('toast').textContent = text; $('toast').hidden = false
@@ -39,6 +39,7 @@ function chooseDue() {
   state.selected = new Set(visibleRows().filter(row => row.due && eligible(row)).map(row => row.address))
 }
 function pendingRecords() { return state.records.filter(isPending) }
+function trackedRecords() { return state.records.filter(isTracked) }
 
 function renderMetrics() {
   const snapshot = state.snapshot
@@ -253,13 +254,13 @@ function loadRecords() {
 }
 function renderTransactions() {
   $('transactionsSection').hidden = !state.records.length
-  const names = { submitted: '已提交，等待出块', confirming: '已出块，等待确认', confirmed: '已确认并核对缓存', reverted: '交易已回滚', 'verification-failed': '需要核对交易结果' }
+  const names = { submitted: '已提交，等待出块', confirming: '已出块，等待确认', confirmed: '已确认并核对缓存', reverted: '交易已回滚', 'verification-failed': '需要核对交易结果', replaced: '原交易已被替换或取消', 'tracking-paused': '已解除等待，原交易结果待核对' }
   $('transactionRows').innerHTML = state.records.map(record => {
     const pending = isPending(record)
-    const failed = ['reverted', 'verification-failed'].includes(record.status)
+    const failed = ['reverted', 'verification-failed', 'replaced', 'tracking-paused'].includes(record.status)
     const title = names[record.status] || '状态待检查'
     const caption = `${record.addresses.length} 个池子 · ${short(record.account)}${record.status === 'confirming' ? ` · ${record.confirmations || 1}/2 次确认` : ''}${record.gasCostETH ? ` · GAS ${number(record.gasCostETH, 8)} ETH` : ''}`
-    return `<div class="transaction-row"><div class="transaction-summary"><span class="transaction-icon ${pending ? 'pending' : failed ? 'failed' : ''}" aria-hidden="true">${pending ? '◷' : failed ? '!' : '✓'}</span><div><div class="transaction-title">${esc(title)}</div><p class="transaction-caption">${esc(caption)}</p>${record.checkError ? `<p class="transaction-caption">状态读取暂时失败，稍后重试</p>` : ''}${record.message ? `<p class="transaction-caption">${esc(record.message)}</p>` : ''}</div></div><a class="transaction-link" href="https://etherscan.io/tx/${record.hash}" target="_blank" rel="noopener noreferrer">${short(record.hash)} · Etherscan</a></div>`
+    return `<div class="transaction-row"><div class="transaction-summary"><span class="transaction-icon ${pending ? 'pending' : failed ? 'failed' : ''}" aria-hidden="true">${pending ? '◷' : failed ? '!' : '✓'}</span><div><div class="transaction-title">${esc(title)}</div><p class="transaction-caption">${esc(caption)}</p>${record.checkError ? `<p class="transaction-caption">状态读取暂时失败，稍后重试</p>` : ''}${record.message ? `<p class="transaction-caption">${esc(record.message)}</p>` : ''}</div></div><a class="transaction-link" href="https://etherscan.io/tx/${record.hash}" target="_blank" rel="noopener noreferrer">${short(record.hash)} · Etherscan</a>${record.status === 'submitted' ? `<button class="text-button release-wait" data-release="${esc(record.hash)}">已在钱包取消？解除等待</button>` : ''}</div>`
   }).join('')
   renderSelection()
 }
@@ -268,15 +269,17 @@ async function checkTransactions() {
   state.checking = true
   let confirmed = false
   try {
-    for (const record of pendingRecords()) {
+    for (const record of trackedRecords()) {
       try {
         const outcome = await inspectUpdate(state.provider, record, 2)
+        if (record.status === 'tracking-paused' && outcome.status === 'submitted') outcome.status = 'tracking-paused'
+        if (outcome.status !== 'tracking-paused') delete record.message
         Object.assign(record, outcome); delete record.checkError
         if (outcome.status === 'confirmed') confirmed = true
       } catch { record.checkError = true }
     }
-    saveRecords(); renderTransactions()
-  } finally { state.checking = false }
+    saveRecords()
+  } finally { state.checking = false; renderTransactions() }
   if (confirmed) { toast('交易已确认，费用缓存核对通过'); await refresh({ resetSelection: true, quiet: true }) }
 }
 
@@ -285,6 +288,25 @@ $('walletButton').addEventListener('click', () => openWalletDialog())
 $('previewButton').addEventListener('click', previewSelected)
 $('sendButton').addEventListener('click', sendPreview)
 $('checkTransactions').addEventListener('click', checkTransactions)
+$('transactionRows').addEventListener('click', async event => {
+  const button = event.target.closest('[data-release]')
+  if (!button || state.busy) return
+  const record = state.records.find(item => item.hash === button.dataset.release)
+  if (!record || record.status !== 'submitted') return
+  releaseHash = record.hash
+  $('releaseDialog').showModal()
+})
+$('confirmRelease').addEventListener('click', async () => {
+  const record = state.records.find(item => item.hash === releaseHash)
+  $('releaseDialog').close(); releaseHash = null
+  if (!record || record.status !== 'submitted' || state.busy) return
+  // Keep checking the old hash even after the user explicitly releases the lock.
+  record.status = 'tracking-paused'
+  record.message = '已手动解除网页等待；仍会检查原交易回执，不代表链上取消已确认。'
+  saveRecords(); renderTransactions(); invalidatePreview()
+  toast('已解除等待，请刷新数据后重新预览')
+  await refresh({ resetSelection: false })
+})
 $('cancelPreview').addEventListener('click', () => { if (!state.busy) $('previewDialog').close() })
 $('disconnectButton').addEventListener('click', () => {
   cleanupWalletListeners(); state.injected = null; state.account = null; state.chainId = null; invalidatePreview()
@@ -316,4 +338,4 @@ $('poolRows').addEventListener('change', event => {
 window.addEventListener('error', () => { if (!state.snapshot) notice('页面初始化未完成，请刷新页面后重试。') })
 loadRecords(); discoverWallets(); renderTransactions(); refresh({ resetSelection: true })
 setInterval(() => { if (!state.busy && !$('previewDialog').open && document.visibilityState === 'visible') refresh({ quiet: true }) }, 60000)
-setInterval(() => { if (pendingRecords().length) checkTransactions() }, 5000)
+setInterval(() => { if (trackedRecords().length) checkTransactions() }, 5000)
