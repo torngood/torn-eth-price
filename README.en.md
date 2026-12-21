@@ -4,7 +4,7 @@
 
 A static wallet interface for the Ethereum FeeManager at `0x5f6c97c6ad7bdd0ae7e0dd4ca33a4ed3fdabd4d7`. It refreshes cached TORN protocol fees calculated from on-chain TWAP prices. It does not set the Uniswap market price.
 
-Use **EN / 中文** in the header to switch languages. The page remembers your choice. Asset filters show **ETH pools** before **All assets**.
+Use **EN / 中文** in the header to switch languages. The page remembers your choice. It opens on **ETH pools** and automatically selects only fee-bearing ETH pools due for refresh. Select other assets manually under **All assets**. Both views hide pools without protocol fees.
 
 ## Use the website
 
@@ -14,7 +14,7 @@ Use **EN / 中文** in the header to switch languages. The page remembers your c
 4. Confirm the transaction in your wallet. The ETH transfer value is zero; you pay the gas fee shown by your wallet.
 5. The page checks the transaction, update events and cached values after two confirmations.
 
-Default selection uses the same rules for fee increases and decreases: at least 1% deviation after five minutes, or a nonzero cache older than one hour. You can also select other nonzero-fee pools manually.
+Default selection applies only to fee-bearing ETH pools and uses the same rules for fee increases and decreases: at least 1% deviation after five minutes, or a nonzero cache older than one hour. Switching to **All assets** does not automatically select DAI, WBTC or other assets; those pools require manual selection.
 
 Connecting or switching language does not submit a transaction. The page does not ask for private keys, recovery phrases, Tornado Notes or token approvals. Transaction hashes are stored in your own browser for status recovery. Switching accounts or networks invalidates a transaction preview.
 

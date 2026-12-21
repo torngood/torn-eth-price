@@ -1,6 +1,7 @@
 import { t, translateMessage } from './i18n.mjs'
 import { TARGET } from './shared/protocol.mjs'
 import { FEE_ABI, readSnapshot, verifyIdentity } from './shared/reader.mjs'
+import { hasProtocolFee } from './pool-selection.mjs'
 
 const { Interface, getAddress, formatEther, toBeHex } = globalThis.ethers
 const iface = new Interface(FEE_ABI)
@@ -35,7 +36,7 @@ export async function prepareUpdate(rpcProvider, injectedProvider, addresses, co
   const rows = selected.map(address => {
     const row = snapshot.rows.find(item => item.address === address)
     if (!row || row.error) throw new Error(t('所选池子的状态无法核对，请刷新数据后重试。'))
-    if (row.cachedFeeWei === '0' && row.freshFeeWei === '0') throw new Error(t('所选池子的协议费用为零，无需支付 GAS 刷新。'))
+    if (!hasProtocolFee(row) || (row.cachedFeeWei === '0' && row.freshFeeWei === '0')) throw new Error(t('所选池子的协议费用为零，无需支付 GAS 刷新。'))
     return row
   })
   const data = iface.encodeFunctionData('updateFees', [selected])

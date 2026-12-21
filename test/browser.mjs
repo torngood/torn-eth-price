@@ -5,7 +5,7 @@ import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { chromium } from 'playwright-core'
-import { JsonRpcProvider } from 'ethers'
+import { Contract, JsonRpcProvider } from 'ethers'
 
 const root = path.resolve(new URL('..', import.meta.url).pathname)
 const upstream = process.env.FORK_RPC_URL || 'https://ethereum-rpc.publicnode.com'
@@ -95,16 +95,26 @@ try {
   }, { accounts })
   const page = await context.newPage()
   const errors = []
-  page.on('pageerror', error => errors.push(error.message))
+  page.on('pageerror', error => { errors.push(error.message); console.error('Browser error:', error.message) })
+  page.locator('#notice:not([hidden])').waitFor({ timeout: 120000 })
+    .then(async () => console.error('Page notice:', await page.locator('#notice').innerText())).catch(() => {})
   await page.goto(webUrl)
-  await page.locator('#verifiedLabel.verified').waitFor({ timeout: 120000 })
+  await page.locator('#verifiedLabel.verified').waitFor({ timeout: 120000 }).catch(async error => {
+    console.error('Initial page state:', await page.locator('body').innerText())
+    console.error('Browser errors:', errors)
+    throw error
+  })
   const totalRows = await page.locator('#poolRows tr').count()
-  assert(totalRows > 4)
+  assert.equal(totalRows, 3)
+  assert.equal(await page.locator('[data-scope=eth]').getAttribute('aria-pressed'), 'true')
+  assert((await page.locator('.pool-name').allTextContents()).every(name => / ETH$/.test(name)))
+  assert.equal(await page.locator('#poolRows').getByText('免协议费', { exact: true }).count(), 0)
   const dueCount = await page.locator('#poolRows .status-label').filter({ hasText: '待刷新' }).count()
   assert(dueCount > 0)
   assert.equal(forwardedTransactions, 0)
   assert.deepEqual(await page.locator('[data-scope]').evaluateAll(items => items.map(item => item.dataset.scope)), ['eth', 'all'])
   const selectedBeforeLanguageChange = await page.locator('[data-pool]:checked').evaluateAll(items => items.map(item => item.dataset.pool))
+  assert.equal(selectedBeforeLanguageChange.length, dueCount)
   await page.locator('#languageButton').click()
   assert.equal(await page.locator('html').getAttribute('lang'), 'en')
   assert.deepEqual(await page.locator('[data-scope]').allTextContents(), ['ETH pools', 'All assets'])
@@ -128,11 +138,28 @@ try {
   await page.locator('#languageButton').click()
   await page.setViewportSize({ width: 1440, height: 1050 })
   await page.locator('[data-scope=eth]').click()
-  assert.equal(await page.locator('#poolRows tr').count(), 4)
+  assert.equal(await page.locator('#poolRows tr').count(), 3)
   await page.locator('#onlyDue').check()
   assert.equal(await page.locator('#poolRows tr').count(), 3)
   await page.locator('#onlyDue').uncheck()
   await page.locator('[data-scope=all]').click()
+  const allAssetRows = await page.locator('#poolRows tr').count()
+  assert.equal(allAssetRows, 8)
+  assert.deepEqual(await page.locator('[data-pool]:checked').evaluateAll(items => items.map(item => item.dataset.pool)), selectedBeforeLanguageChange)
+  assert.equal(await page.locator('#poolRows').getByText('免协议费', { exact: true }).count(), 0)
+  const otherCheckbox = page.locator('#poolRows tr').filter({ has: page.locator('.asset-icon.dai') }).first().locator('[data-pool]')
+  const otherAddress = await otherCheckbox.getAttribute('data-pool')
+  assert.equal(await otherCheckbox.isChecked(), false)
+  await otherCheckbox.check()
+  assert.equal(await page.locator('[data-pool]:checked').count(), dueCount + 1)
+  await page.locator('#refreshButton').click()
+  await page.waitForFunction(() => !document.getElementById('refreshButton').disabled)
+  assert.equal(await otherCheckbox.isChecked(), true, 'Manual asset selection must survive data refresh')
+  await page.locator('#selectDueButton').click()
+  assert.equal(await otherCheckbox.isChecked(), false)
+  assert.deepEqual(await page.locator('[data-pool]:checked').evaluateAll(items => items.map(item => item.dataset.pool)), selectedBeforeLanguageChange)
+  const fees = new Contract('0x5f6c97c6ad7bdd0ae7e0dd4ca33a4ed3fdabd4d7', ['function instanceFeeUpdated(address) view returns (uint256)'], local)
+  const otherUpdatedAt = await fees.instanceFeeUpdated(otherAddress)
 
   await page.evaluate(() => { window.__walletTest.rejectConnect = true })
   await page.locator('#walletButton').click()
@@ -185,6 +212,8 @@ try {
   const record = await page.evaluate(() => JSON.parse(localStorage.getItem('tornado.fee-wallet.transactions.v1'))[0])
   assert.equal(record.status, 'confirmed')
   assert.equal(record.updatedFees.length, dueCount)
+  assert.deepEqual([...record.addresses].sort(), [...selectedBeforeLanguageChange].sort(), 'Default transaction must update only selected ETH pools')
+  assert.equal(await fees.instanceFeeUpdated(otherAddress), otherUpdatedAt, 'Default ETH update must leave other asset caches untouched')
   const tx = await local.getTransaction(record.hash)
   assert.equal(tx.value, 0n)
   assert.equal(tx.to.toLowerCase(), '0x5f6c97c6ad7bdd0ae7e0dd4ca33a4ed3fdabd4d7')
@@ -196,9 +225,10 @@ try {
   assert.deepEqual(errors, [])
   const report = {
     status: 'passed', environment: 'Headless Chrome, isolated profile, mock EIP-1193 wallet + local Anvil mainnet fork',
-    forkBlock: block, enabledInstances: totalRows, updatedInstances: record.updatedFees.length,
+    forkBlock: block, defaultEthInstances: totalRows, allFeeBearingInstances: allAssetRows, updatedInstances: record.updatedFees.length,
     browserWalletTransactions: forwardedTransactions, mainnetTransactions: 0,
-    checks: ['Chinese and English UI', 'language persistence', 'ETH tab before All assets', 'language switch preserves selection and calldata',
+    checks: ['Chinese and English UI', 'language persistence', 'ETH tab before All assets', 'default ETH-only view and transaction',
+      'free pools hidden in both views', 'other assets require manual selection', 'manual selection survives refresh', 'other asset caches unchanged by default update', 'language switch preserves selection and calldata',
       'desktop render', 'mobile no page overflow in both languages', 'asset and due filters', 'wallet connection cancellation',
       'network switch', 'account-change invalidates preview', 'transaction cancellation without broadcast',
       'zero ETH value + fixed updateFees target', 'two confirmations and event/storage verification', 'record recovery on reload'],

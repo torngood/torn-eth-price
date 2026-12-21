@@ -1,5 +1,6 @@
 import { t, getLanguage, setLanguage, applyStaticTranslations, translateMessage } from './i18n.mjs'
 import { TARGET } from './shared/protocol.mjs'
+import { hasProtocolFee, canSelectPool, visiblePools, defaultEthSelection } from './pool-selection.mjs'
 import { connectAndRead } from './shared/reader.mjs'
 import { walletAccount, assertWalletMainnet, prepareUpdate, submitUpdate, inspectUpdate, isPending, isTracked, humanWalletError } from './wallet-actions.mjs'
 
@@ -11,7 +12,7 @@ const config = { rpcUrls: ['https://ethereum-rpc.publicnode.com', 'https://rpc.m
   policy: { minAgeSeconds: 300, maxAgeSeconds: 3600, deviationBps: 100 } }
 const storeKey = 'tornado.fee-wallet.transactions.v1'
 const state = { snapshot: null, provider: null, fresh: false, loading: false, busy: false,
-  selected: new Set(), manual: false, filter: 'all', onlyDue: false,
+  selected: new Set(), manual: false, filter: 'eth', onlyDue: false,
   wallets: new Map(), injected: null, account: null, chainId: null, preview: null,
   walletListeners: null, records: [], checking: false, review: null, notice: null, messages: {}, toast: null }
 let toastTimer, connectAfterSelect = false, releaseHash = null
@@ -39,12 +40,12 @@ function ageText(seconds) {
   return t('{days} 天 {hours} 小时前', { days: Math.floor(seconds / 86400), hours: Math.floor(seconds % 86400 / 3600) })
 }
 function visibleRows() {
-  return (state.snapshot?.rows || []).filter(row => (state.filter === 'all' || !row.isERC20) && (!state.onlyDue || row.due))
+  return visiblePools(state.snapshot?.rows || [], state.filter, state.onlyDue)
 }
-function eligible(row) { return !row.error && !(row.cachedFeeWei === '0' && row.freshFeeWei === '0') }
+const eligible = canSelectPool
 function chooseDue() {
   state.manual = false
-  state.selected = new Set(visibleRows().filter(row => row.due && eligible(row)).map(row => row.address))
+  state.selected = defaultEthSelection(visibleRows())
 }
 function pendingRecords() { return state.records.filter(isPending) }
 function trackedRecords() { return state.records.filter(isTracked) }
@@ -55,9 +56,10 @@ function renderMetrics() {
   const price = snapshot.rows.find(row => row.impliedWethPerTorn)?.impliedWethPerTorn
   $('priceMetric').innerHTML = price ? `${number(price, 7)} <small>WETH</small>` : '—'
   $('priceCaption').textContent = t('1 TORN · {minutes} 分钟 TWAP 费用推算', { minutes: Math.round(snapshot.twapSeconds / 60) })
-  const due = snapshot.rows.filter(row => row.due).length
-  $('dueMetric').innerHTML = `${due}<small> / ${snapshot.rows.length}</small>`
-  const nonzero = snapshot.rows.filter(eligible)
+  const scopedRows = visiblePools(snapshot.rows, state.filter)
+  const due = scopedRows.filter(row => row.due).length
+  $('dueMetric').innerHTML = `${due}<small> / ${scopedRows.length}</small>`
+  const nonzero = scopedRows.filter(eligible)
   const oldest = Math.max(0, ...nonzero.map(row => row.age || 0))
   $('ageMetric').innerHTML = oldest >= 3600 ? `${number(oldest / 3600, 1)} <small>${t('小时')}</small>` : `${Math.floor(oldest / 60)} <small>${t('分钟')}</small>`
   $('blockMetric').textContent = number(snapshot.blockNumber, 0)
@@ -120,7 +122,7 @@ async function refresh({ resetSelection = false, quiet = false } = {}) {
     const valid = new Set(state.snapshot.rows.filter(eligible).map(row => row.address))
     state.selected = new Set([...state.selected].filter(address => valid.has(address)))
     if (resetSelection || !state.manual) chooseDue()
-    const errors = state.snapshot.rows.filter(row => row.error).length
+    const errors = state.snapshot.rows.filter(row => hasProtocolFee(row) && row.error).length
     notice(errors ? '{count} 个池子暂时读取失败，已停用这些池子的更新选项。其他池子可继续操作。' : '', { count: errors })
     renderMetrics(); renderTable()
     if (!quiet) await checkTransactions()
@@ -355,7 +357,7 @@ document.querySelectorAll('[data-scope]').forEach(button => button.addEventListe
   if (state.busy) return
   state.filter = button.dataset.scope
   document.querySelectorAll('[data-scope]').forEach(item => { item.classList.toggle('active', item === button); item.setAttribute('aria-pressed', String(item === button)) })
-  chooseDue(); renderTable(); renderSelection()
+  chooseDue(); renderMetrics(); renderTable(); renderSelection()
 }))
 $('onlyDue').addEventListener('change', event => { state.onlyDue = event.target.checked; chooseDue(); renderTable(); renderSelection() })
 $('selectDueButton').addEventListener('click', () => { chooseDue(); renderTable(); renderSelection() })
