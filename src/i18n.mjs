@@ -1,0 +1,208 @@
+export const languageStorageKey = 'tornado.fee-wallet.language.v1'
+
+export const english = {
+  'Tornado · 协议费用更新': 'Tornado · Protocol fee updater',
+  '查看 Tornado Cash 协议收费缓存，通过浏览器钱包预览并更新链上费用。': 'Review Tornado Cash protocol fee caches and update them with your browser wallet.',
+  'Tornado 费用更新首页': 'Tornado fee updater home',
+  '协议费用更新': 'Fee updater',
+  '账户和网络': 'Account and network',
+  '主网': 'Mainnet',
+  '连接钱包': 'Connect wallet',
+  '切换语言': 'Switch language',
+  '让协议费用跟上链上价格': 'Keep protocol fees in sync with on-chain prices',
+  '。': '.',
+  '查看缓存偏差，使用钱包刷新。费用上涨与下跌采用相同的更新标准。': 'Review cached fees and refresh them with your wallet. The same rules apply to increases and decreases.',
+  '正在核对合约': 'Checking contract identity',
+  '合约身份已核对': 'Contract identity checked',
+  '等待重新核对': 'Waiting for a fresh check',
+  '合约核对未完成': 'Contract check incomplete',
+  '链上概览': 'On-chain overview',
+  'WETH / TORN 参考价': 'WETH / TORN reference price',
+  '按合约 TWAP 费用推算': 'Inferred from contract TWAP fees',
+  '1 TORN · {minutes} 分钟 TWAP 费用推算': '1 TORN · Inferred from {minutes}-minute TWAP fees',
+  '需要刷新的池子': 'Pools due for refresh',
+  '偏差 ≥ 1% 或缓存超过 1 小时': 'Deviation ≥ 1% or cache older than 1 hour',
+  '最久未刷新': 'Oldest fee cache',
+  '仅统计有协议费用的池子': 'Pools with protocol fees only',
+  '读取区块': 'Snapshot block',
+  '正在获取主网数据': 'Loading mainnet data',
+  '主网数据已读取 · 自动刷新开启': 'Mainnet data loaded · Auto-refresh on',
+  '上次读取的数据 · 请重新刷新': 'Previous snapshot · Please refresh',
+  '池子费用': 'Pool fees',
+  '每笔提款扣除的协议费用，单位 TORN': 'Protocol fee per withdrawal, in TORN',
+  '刷新数据': 'Refresh data',
+  '池子资产筛选': 'Filter pools by asset',
+  '全部资产': 'All assets',
+  'ETH 池': 'ETH pools',
+  '只看需要刷新': 'Updates only',
+  '选择当前列表的全部可更新池子': 'Select all updatable pools in this list',
+  '池子': 'Pool',
+  '缓存费用': 'Cached fee',
+  '当前计算': 'Calculated fee',
+  '偏差': 'Deviation',
+  '缓存时间': 'Cache age',
+  '状态': 'Status',
+  '正在读取合约和池子数据': 'Loading contract and pool data',
+  '— 个池子': '— pools',
+  '选择需刷新的池子': 'Select pools due for refresh',
+  '本次更新': 'Your update',
+  '选择池子后，先查看交易详情，再使用钱包确认。': 'Select pools, review the transaction, then confirm in your wallet.',
+  '已选池子': 'Selected pools',
+  '个': '{pool}',
+  '更新方式': 'Execution',
+  '单笔链上交易': 'One on-chain transaction',
+  '支付资产': 'Payment asset',
+  '· 仅 GAS': '· Gas only',
+  '等待链上数据': 'Waiting for on-chain data',
+  '签名由你的钱包完成': 'Your wallet handles signing',
+  '更新的是什么？': 'What gets updated?',
+  '刷新 FeeManager 中缓存的 TORN 协议扣费。价格来自 Uniswap TWAP，交易不会兑换资产。': 'Refresh the TORN protocol fees cached in FeeManager. Prices come from Uniswap TWAP; no assets are swapped.',
+  '交易记录': 'Transactions',
+  '提交、确认和更新结果分别记录': 'Submission, confirmation and results are tracked separately',
+  '检查状态': 'Check status',
+  '费用来源于链上合约 · 页面每分钟自动刷新': 'Fees come from the contract · Data refreshes every minute',
+  '更新间隔至少 5 分钟': 'Minimum refresh interval: 5 minutes',
+  'TWAP {minutes} 分钟 · 最短更新间隔 5 分钟': '{minutes}-minute TWAP · Minimum refresh interval: 5 minutes',
+  '选择你的钱包': 'Choose your wallet',
+  '关闭钱包选择': 'Close wallet selection',
+  '连接仅用于查看地址。提交更新时，钱包会单独请求交易确认。': 'Connecting shares your address. Your wallet will ask for a separate confirmation before submitting an update.',
+  '断开网页连接': 'Disconnect from this page',
+  '确认本次更新': 'Review your update',
+  '关闭交易预览': 'Close transaction preview',
+  '更新费用缓存，ETH 转账金额为 0。实际 GAS 费用以钱包显示为准。': 'Refresh fee caches with a transfer value of 0 ETH. Your wallet shows the final gas fee.',
+  '返回检查': 'Back to review',
+  '在钱包中确认': 'Confirm in wallet',
+  '解除交易等待？': 'Release the pending lock?',
+  '关闭': 'Close',
+  '请先确认钱包中的原交易已经取消或替换。解除网页等待不会取消链上交易。如果原交易仍有效，两笔交易可能都执行并产生 GAS。原交易记录仍将保留并继续检查回执。': 'First check in your wallet that the original transaction was cancelled or replaced. Releasing this page’s lock does not cancel an on-chain transaction. If the original is still valid, both may execute and use gas. The original record is kept and its receipt will still be checked.',
+  '继续等待': 'Keep waiting',
+  '确认解除等待': 'Release pending lock',
+  '刚刚': 'Just now',
+  '{minutes} 分钟前': '{minutes}m ago',
+  '{hours} 小时 {minutes} 分钟前': '{hours}h {minutes}m ago',
+  '{days} 天 {hours} 小时前': '{days}d {hours}h ago',
+  '小时': 'hrs',
+  '分钟': 'min',
+  '未知': 'Unknown',
+  '读取失败': 'Read failed',
+  '免协议费': 'No protocol fee',
+  '待刷新': 'Due',
+  '正常': 'Current',
+  '选择 {amount} {symbol} 池子': 'Select the {amount} {symbol} pool',
+  '当前筛选下没有需要显示的池子': 'No pools match the current filters',
+  '{count} 个池子 · 费用单位 TORN': '{count} {pool} · Fees in TORN',
+  '另 {count} 个': '+{count} more',
+  '正在准备交易': 'Preparing transaction',
+  '等待上一笔交易确认': 'Waiting for the previous transaction',
+  '请先刷新链上数据': 'Refresh on-chain data first',
+  '选择要更新的池子': 'Select pools to update',
+  '连接钱包并预览': 'Connect wallet and review',
+  '切换至主网并预览': 'Switch to mainnet and review',
+  '预览更新 {count} 个池子': 'Review update for {count} {pool}',
+  '{count} 个池子暂时读取失败，已停用这些池子的更新选项。其他池子可继续操作。': '{count} {pool} could not be read and cannot be selected. Other pools remain available.',
+  '链上数据读取失败：{message}\n请稍后点击“刷新数据”。': 'Could not read on-chain data: {message}\nPlease try Refresh data again shortly.',
+  '暂时无法读取主网数据，请点击“刷新数据”重试。': 'Mainnet data is unavailable. Select Refresh data to retry.',
+  '浏览器钱包': 'Browser wallet',
+  'MetaMask / 浏览器钱包': 'MetaMask / Browser wallet',
+  '使用此浏览器钱包连接': 'Connect using this browser wallet',
+  '未检测到浏览器钱包。请在安装了 MetaMask、Rabby 或 OKX 等钱包扩展的浏览器中打开本页。': 'No browser wallet found. Open this page in a browser with an extension such as MetaMask, Rabby or OKX Wallet.',
+  '请在钱包中允许连接…': 'Approve the connection in your wallet…',
+  '钱包账户已变化，请重新预览。': 'The wallet account changed. Please review the transaction again.',
+  '钱包账户已变化，请重新预览交易。': 'The wallet account changed. Please review the transaction again.',
+  '钱包网络已变化，请重新预览。': 'The wallet network changed. Please review the transaction again.',
+  '钱包已连接': 'Wallet connected',
+  '钱包已连接，更新前请切换至 Ethereum 主网': 'Wallet connected. Switch to Ethereum mainnet before updating.',
+  '刷新 {count} 个池子': 'Refresh {count} {pool}',
+  '按交易执行时的链上 TWAP 重新计算协议费用，更新所有选中的缓存。': 'Recalculate protocol fees using the on-chain TWAP at execution and refresh all selected caches.',
+  '网络': 'Network',
+  'Ethereum 主网': 'Ethereum mainnet',
+  '签名钱包': 'Signing wallet',
+  '目标合约': 'Target contract',
+  '调用方法': 'Contract method',
+  'ETH 转账金额': 'ETH transfer value',
+  '估算 GAS 费用': 'Estimated gas fee',
+  '约 {amount} ETH': 'About {amount} ETH',
+  '含缓冲的参考值': 'Reference with fee buffer',
+  '预览读取区块': 'Preview block',
+  '查看交易 calldata': 'View transaction calldata',
+  '最终 GAS 单价由钱包设置。确认后，请等待链上回执。': 'Your wallet sets the final gas price. After confirming, wait for the on-chain receipt.',
+  '等待钱包确认': 'Waiting for wallet confirmation',
+  '请在钱包中核对目标合约和 GAS，再确认交易。': 'Check the target contract and gas in your wallet before confirming.',
+  '交易已提交，正在等待链上确认': 'Transaction submitted. Waiting for on-chain confirmation.',
+  '请返回重新预览': 'Go back to review again',
+  '浏览器未能保存交易记录，请保留钱包中的交易哈希。': 'The browser could not save this record. Keep the transaction hash in your wallet.',
+  '已提交，等待出块': 'Submitted, awaiting inclusion',
+  '已出块，等待确认': 'Included, awaiting confirmations',
+  '已确认并核对缓存': 'Confirmed and fee caches verified',
+  '交易已回滚': 'Transaction reverted',
+  '需要核对交易结果': 'Transaction needs review',
+  '原交易已被替换或取消': 'Original transaction replaced or cancelled',
+  '已解除等待，原交易结果待核对': 'Pending lock released; original result unverified',
+  '状态待检查': 'Status not checked',
+  '{count} 个池子': '{count} {pool}',
+  '{count}/2 次确认': '{count}/2 confirmations',
+  '状态读取暂时失败，稍后重试': 'Status check unavailable; retrying shortly',
+  '已在钱包取消？解除等待': 'Cancelled in wallet? Release lock',
+  '交易已确认，费用缓存核对通过': 'Transaction confirmed and fee caches verified',
+  '已手动解除网页等待；仍会检查原交易回执，不代表链上取消已确认。': 'The page’s pending lock was released manually. The original receipt is still checked; this does not confirm an on-chain cancellation.',
+  '已解除等待，请刷新数据后重新预览': 'Pending lock released. Refresh the data and review again.',
+  '已断开网页连接': 'Disconnected from this page',
+  '页面初始化未完成，请刷新页面后重试。': 'Page initialization did not finish. Reload the page to retry.',
+  '请先连接浏览器钱包。': 'Connect your browser wallet first.',
+  '请将钱包切换到 Ethereum 主网后重试。': 'Switch your wallet to Ethereum mainnet and retry.',
+  '请选择需要更新的池子。': 'Select the pools you want to update.',
+  '所选池子的状态无法核对，请刷新数据后重试。': 'A selected pool could not be verified. Refresh the data and retry.',
+  '所选池子的协议费用为零，无需支付 GAS 刷新。': 'A selected pool has no protocol fee, so there is no need to spend gas refreshing it.',
+  '暂时无法取得主网 GAS 数据，请稍后重试。': 'Mainnet gas data is unavailable. Please retry shortly.',
+  '钱包 ETH 余额不足以支付估算的 GAS 费用。': 'Your wallet does not have enough ETH for the estimated gas fee.',
+  '交易预览已超过 2 分钟，请重新预览最新数据。': 'This preview is over 2 minutes old. Review the latest data again.',
+  '交易预览不一致，请重新读取页面。': 'The transaction preview is inconsistent. Reload the page.',
+  '已有池子的缓存被其他人刷新，请重新预览，避免重复支付 GAS。': 'Someone already refreshed a selected pool. Review again to avoid spending gas twice.',
+  '钱包未返回有效交易哈希，请先在钱包中检查交易状态。': 'The wallet did not return a valid transaction hash. Check the transaction in your wallet first.',
+  '原交易的 nonce 已被另一笔链上交易使用（可能是取消或加速替换）。请核对钱包记录及最新费用。': 'Another on-chain transaction used the original nonce, possibly a cancellation or speed-up. Check your wallet history and the latest fees.',
+  '交易目标或内容与预览不一致，请在区块浏览器中核对。': 'The transaction target or data differs from the preview. Check it in the block explorer.',
+  '更新事件数量与预期不符。': 'The number of update events does not match the preview.',
+  '回执事件与缓存状态不一致。': 'The receipt events do not match the cached fee state.',
+  '你已取消钱包请求，页面没有继续提交交易。': 'You cancelled the wallet request. The page did not continue submitting it.',
+  '钱包中已有待处理请求，请先打开钱包完成或取消。': 'Your wallet has an outstanding request. Complete or cancel it in the wallet first.',
+  '钱包连接已断开，请重新连接并切换到 Ethereum 主网。': 'The wallet disconnected. Reconnect and switch to Ethereum mainnet.',
+  '钱包 ETH 余额不足以支付 GAS。': 'Your wallet does not have enough ETH for gas.',
+  '合约模拟未通过。请刷新数据，或减少所选池子后重试。': 'Contract simulation failed. Refresh the data or select fewer pools and retry.',
+  '操作未完成，请稍后重试。': 'The action did not complete. Please retry shortly.',
+  '[交易数据]': '[transaction data]'
+}
+
+let language = 'zh'
+let storage
+try {
+  storage = typeof window === 'object' ? window.localStorage : undefined
+  if (storage?.getItem(languageStorageKey) === 'en') language = 'en'
+} catch {}
+
+export function getLanguage() { return language }
+export function setLanguage(value) {
+  if (!['zh', 'en'].includes(value)) throw new Error('Unsupported language')
+  language = value
+  try { storage?.setItem(languageStorageKey, value) } catch {}
+}
+export function t(key, parameters = {}) {
+  if (!Object.hasOwn(english, key)) key = Object.keys(english).find(source => english[source] === key) ?? key
+  const template = language === 'en' ? english[key] ?? key : key
+  const values = { pool: Number(parameters.count) === 1 ? 'pool' : 'pools', ...parameters }
+  return template.replace(/\{(\w+)\}/g, (match, name) => values[name] === undefined ? match : String(values[name]))
+}
+// Old saved transaction messages remain readable after a language switch.
+export function translateMessage(message) {
+  if (Object.hasOwn(english, message)) return t(message)
+  const key = Object.keys(english).find(key => english[key] === message)
+  return key ? t(key) : message
+}
+export function applyStaticTranslations(root = document) {
+  root.querySelectorAll('[data-i18n]').forEach(element => { element.textContent = t(element.dataset.i18n) })
+  for (const attribute of ['aria-label', 'title', 'content']) {
+    root.querySelectorAll(`[data-i18n-${attribute}]`).forEach(element => {
+      element.setAttribute(attribute, t(element.getAttribute(`data-i18n-${attribute}`)))
+    })
+  }
+  root.documentElement.lang = language === 'en' ? 'en' : 'zh-CN'
+}

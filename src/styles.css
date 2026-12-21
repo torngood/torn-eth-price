@@ -11,5 +11,11 @@
 .metric-note,.metric-note.metric-note,.pool-address,.table-footer,.method-note p,.method-note strong,.wallet-footnote,.page-footer,.contract-state,.contract-link,.transaction-caption,.transaction-link,.dialog-message,.preview-summary>p,.preview-pools span,.calldata-details,.selection-tag,.wallet-option small{font-size:12px}
 .panel-heading .button,.update-panel .primary-wide,.wallet-button{font-size:14px}.pool-name{font-size:14px}.brand-caption{font-size:12px}.network{font-size:14px}
 @media(max-width:540px){.network{font-size:12px}.wallet-button{font-size:12px}.table-toolbar{align-items:flex-start;gap:12px}.toggle-label{font-size:12px;padding-top:10px}.tab{font-size:13px}.intro-copy{font-size:14px}.panel-heading p{font-size:12px}.panel-heading .button{font-size:12px}.metric-label{font-size:13px}.metric-note{font-size:11px}.contract-state,.contract-link{font-size:12px}.page-footer{font-size:12px}.page-footer>span:first-child{max-width:200px}.brand-caption{font-size:11px}.table-scroll table{min-width:760px}.modal-actions .button{font-size:14px}}
+
+h1 .headline-copy{color:var(--text)}
+.language-button{min-width:43px;padding:9px 11px;background:transparent;color:var(--muted)}
+.header-actions{gap:14px}.table-toolbar{flex-wrap:wrap}
+html[lang=en] h1{max-width:800px;font-size:clamp(25px,2.5vw,34px)}
+@media(max-width:540px){.header-actions{gap:8px}.network-name{display:none}.language-button{font-size:12px;min-width:37px;min-height:36px;padding:7px 8px}.wallet-button{max-width:112px}.brand-caption{max-width:120px}.topbar{gap:10px}html[lang=en] h1{font-size:25px}}
 .release-wait{color:var(--text);border:1px solid #56736c;border-radius:7px;padding:7px 10px;white-space:normal;text-align:center}.release-wait:hover{border-color:currentColor}.release-wait:disabled{opacity:.5;cursor:not-allowed}
 @media(max-width:600px){.transaction-row{flex-wrap:wrap}.release-wait{margin-left:auto}}

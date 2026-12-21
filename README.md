@@ -1,5 +1,9 @@
 # Tornado 协议费用钱包网页
 
+[English](README.en.md) · [网页 / Website](https://torngood.github.io/torn-eth-price/)
+
+右上角可在中文和 English 之间切换，页面会记住语言选择。池子筛选顺序为 **ETH 池、全部资产**。
+
 独立静态网页。读取 Ethereum 主网 FeeManager 的缓存费用与当前合约计算值，支持通过浏览器钱包提交 `updateFees(address[])`。
 
 目标合约：`0x5f6c97c6ad7bdd0ae7e0dd4ca33a4ed3fdabd4d7`。更新的是按 WETH/TORN 等 TWAP 计算的 TORN 协议扣费缓存；不是修改 Uniswap 市场价格。
@@ -28,6 +32,12 @@ npm run dev
 在安装钱包扩展的浏览器中打开 `http://127.0.0.1:4173/`。`PORT` 可指定其他本地端口。页面和 ethers 脚本均从本地加载；只读查询使用公开主网 RPC。无需 CLI keeper 的 `.env` 或任何签名配置。
 
 发布后的网页仅包含 `dist/` 中的静态文件。原 CLI keeper 和本网页相互独立，互不读取对方的钱包配置或账本。
+
+## GitHub Pages
+
+推送到 `main` 后，`.github/workflows/pages.yml` 会安装固定依赖、运行单元测试、构建静态文件，并部署到 GitHub Pages。仓库 Pages 的部署来源应设置为 **GitHub Actions**。
+
+访问地址：`https://torngood.github.io/torn-eth-price/`。网页仅提供钱包交互，部署过程不需要私钥、钱包凭据或 Tornado Note。
 
 ## 实现与验证范围
 
