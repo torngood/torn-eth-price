@@ -12,13 +12,15 @@ Use **EN / 中文** in the header to switch languages. The page remembers your c
 2. Wait for the contract identity check, then select pools and review cached versus calculated fees.
 3. Connect your wallet and review the selected pools, target contract, calldata and estimated gas.
 4. Confirm the transaction in your wallet. The ETH transfer value is zero; you pay the gas fee shown by your wallet.
-5. The page checks the transaction, update events and cached values after two confirmations.
+5. After two confirmations, the page checks transaction contents and update events, then verifies cached values at the inclusion block. If historical state reads are unavailable, it shows **Transaction confirmed; cache check pending** and allows another update. Use **Check status** to retry the cache check.
 
 Default selection applies only to fee-bearing ETH pools and uses the same rules for fee increases and decreases: at least 1% deviation after five minutes, or a nonzero cache older than one hour. Switching to **All assets** does not automatically select DAI, WBTC or other assets; those pools require manual selection.
 
 Connecting or switching language does not submit a transaction. The page does not ask for private keys, recovery phrases, Tornado Notes or token approvals. Transaction hashes are stored in your own browser for status recovery. Switching accounts or networks invalidates a transaction preview.
 
 If you cancel or speed up a pending transaction in your wallet, the page checks its observed nonce for a confirmed replacement. For older records with an unknown nonce, you can release the page’s waiting lock after checking your wallet. This does not cancel a transaction on-chain, and the original receipt remains tracked.
+
+Receipt tracking has independent RPC connections and a fallback node, so refreshing pool data cannot destroy an active receipt query. Unreadable receipts remain unconfirmed; failed historical cache reads are reported separately from verified on-chain execution.
 
 ## Run locally
 

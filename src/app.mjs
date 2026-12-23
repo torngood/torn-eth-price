@@ -1,8 +1,8 @@
 import { t, getLanguage, setLanguage, applyStaticTranslations, translateMessage } from './i18n.mjs'
 import { TARGET } from './shared/protocol.mjs'
 import { hasProtocolFee, canSelectPool, visiblePools, defaultEthSelection } from './pool-selection.mjs'
-import { connectAndRead } from './shared/reader.mjs'
-import { walletAccount, assertWalletMainnet, prepareUpdate, submitUpdate, inspectUpdate, isPending, isTracked, humanWalletError } from './wallet-actions.mjs'
+import { connectAndRead, makeProvider } from './shared/reader.mjs'
+import { walletAccount, assertWalletMainnet, prepareUpdate, submitUpdate, inspectUpdateWithFallback, isPending, isTracked, humanWalletError } from './wallet-actions.mjs'
 
 const $ = id => document.getElementById(id)
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]))
@@ -272,33 +272,38 @@ function loadRecords() {
 }
 function renderTransactions() {
   $('transactionsSection').hidden = !state.records.length
-  const names = { submitted: t('已提交，等待出块'), confirming: t('已出块，等待确认'), confirmed: t('已确认并核对缓存'), reverted: t('交易已回滚'), 'verification-failed': t('需要核对交易结果'), replaced: t('原交易已被替换或取消'), 'tracking-paused': t('已解除等待，原交易结果待核对') }
+  const names = { submitted: t('已提交，等待出块'), confirming: t('已出块，等待确认'), confirmed: t('已确认并核对缓存'), 'chain-confirmed': t('交易已确认，缓存待核对'), reverted: t('交易已回滚'), 'verification-failed': t('需要核对交易结果'), replaced: t('原交易已被替换或取消'), 'tracking-paused': t('已解除等待，原交易结果待核对') }
   $('transactionRows').innerHTML = state.records.map(record => {
     const pending = isPending(record)
     const failed = ['reverted', 'verification-failed', 'replaced', 'tracking-paused'].includes(record.status)
-    const title = names[record.status] || t('状态待检查')
-    const caption = `${t('{count} 个池子', { count: record.addresses.length })} · ${short(record.account)}${record.status === 'confirming' ? ` · ${t('{count}/2 次确认', { count: record.confirmations || 1 })}` : ''}${record.gasCostETH ? ` · GAS ${number(record.gasCostETH, 8)} ETH` : ''}`
-    return `<div class="transaction-row"><div class="transaction-summary"><span class="transaction-icon ${pending ? 'pending' : failed ? 'failed' : ''}" aria-hidden="true">${pending ? '◷' : failed ? '!' : '✓'}</span><div><div class="transaction-title">${esc(title)}</div><p class="transaction-caption">${esc(caption)}</p>${record.checkError ? `<p class="transaction-caption">${t('状态读取暂时失败，稍后重试')}</p>` : ''}${record.message ? `<p class="transaction-caption">${esc(translateMessage(record.message))}</p>` : ''}</div></div><a class="transaction-link" href="https://etherscan.io/tx/${record.hash}" target="_blank" rel="noopener noreferrer">${short(record.hash)} · Etherscan</a>${record.status === 'submitted' ? `<button class="text-button release-wait" data-release="${esc(record.hash)}">${t('已在钱包取消？解除等待')}</button>` : ''}</div>`
+    const title = pending && record.checkError ? t('交易状态查询暂不可用') : names[record.status] || t('状态待检查')
+    const caption = `${t('{count} 个池子', { count: record.addresses.length })} · ${short(record.account)}${record.status === 'confirming' && !record.checkError ? ` · ${t('{count}/2 次确认', { count: record.confirmations || 1 })}` : ''}${record.gasCostETH ? ` · GAS ${number(record.gasCostETH, 8)} ETH` : ''}`
+    return `<div class="transaction-row"><div class="transaction-summary"><span class="transaction-icon ${pending ? 'pending' : failed ? 'failed' : ''}" aria-hidden="true">${pending ? '◷' : failed ? '!' : '✓'}</span><div><div class="transaction-title">${esc(title)}</div><p class="transaction-caption">${esc(caption)}</p>${record.checkError ? `<p class="transaction-caption">${t('状态读取暂时失败，稍后重试')}</p>` : ''}${record.status === 'chain-confirmed' ? `<p class="transaction-caption">${t('链上交易已成功，可继续更新。历史缓存暂时无法核对，可点击“检查状态”重试。')}</p>` : ''}${record.message ? `<p class="transaction-caption">${esc(translateMessage(record.message))}</p>` : ''}</div></div><a class="transaction-link" href="https://etherscan.io/tx/${record.hash}" target="_blank" rel="noopener noreferrer">${short(record.hash)} · Etherscan</a>${record.status === 'submitted' ? `<button class="text-button release-wait" data-release="${esc(record.hash)}">${t('已在钱包取消？解除等待')}</button>` : ''}</div>`
   }).join('')
   renderSelection()
 }
-async function checkTransactions() {
+async function checkTransactions({ recheckConfirmed = false } = {}) {
   if (state.checking || !state.provider) return
   state.checking = true
-  let confirmed = false
+  // Tracking owns its providers so a concurrent snapshot refresh cannot destroy
+  // an in-flight receipt check. Keep the backup independent of snapshot health.
+  const providers = config.rpcUrls.map(makeProvider)
+  let confirmed = false, cachesVerified = false
   try {
-    for (const record of trackedRecords()) {
+    for (const record of state.records.filter(record => isTracked(record) || recheckConfirmed && record.status === 'chain-confirmed')) {
       try {
-        const outcome = await inspectUpdate(state.provider, record, 2)
+        const outcome = await inspectUpdateWithFallback(providers, record, 2)
+        if (record.status === 'chain-confirmed' && isPending(outcome)) { record.checkError = true; continue }
         if (record.status === 'tracking-paused' && outcome.status === 'submitted') outcome.status = 'tracking-paused'
         if (outcome.status !== 'tracking-paused') delete record.message
         Object.assign(record, outcome); delete record.checkError
-        if (outcome.status === 'confirmed') confirmed = true
+        if (outcome.status === 'confirmed' || outcome.status === 'chain-confirmed') confirmed = true
+        if (outcome.status === 'confirmed') cachesVerified = true
       } catch { record.checkError = true }
     }
     saveRecords()
-  } finally { state.checking = false; renderTransactions() }
-  if (confirmed) { toast('交易已确认，费用缓存核对通过'); await refresh({ resetSelection: true, quiet: true }) }
+  } finally { providers.forEach(provider => provider.destroy()); state.checking = false; renderTransactions() }
+  if (confirmed) { toast(cachesVerified ? '交易已确认，费用缓存核对通过' : '交易已确认，可以继续更新'); await refresh({ resetSelection: true, quiet: true }) }
 }
 
 function renderLanguage() {
@@ -324,7 +329,7 @@ $('refreshButton').addEventListener('click', () => refresh())
 $('walletButton').addEventListener('click', () => openWalletDialog())
 $('previewButton').addEventListener('click', previewSelected)
 $('sendButton').addEventListener('click', sendPreview)
-$('checkTransactions').addEventListener('click', checkTransactions)
+$('checkTransactions').addEventListener('click', () => checkTransactions({ recheckConfirmed: true }))
 $('transactionRows').addEventListener('click', async event => {
   const button = event.target.closest('[data-release]')
   if (!button || state.busy) return

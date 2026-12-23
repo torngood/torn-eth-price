@@ -122,21 +122,49 @@ export async function inspectUpdate(rpcProvider, record, confirmations = 2) {
     .map(log => { try { return iface.parseLog(log) } catch { return null } })
     .filter(log => log?.name === 'FeeUpdated')
   if (events.length !== record.addresses.length) return { status: 'verification-failed', confirmations: count, message: t('更新事件数量与预期不符。') }
+  const eventFees = []
+  for (const address of record.addresses) {
+    const matches = events.filter(item => item.args.instance.toLowerCase() === address.toLowerCase())
+    if (matches.length !== 1) return { status: 'verification-failed', confirmations: count, message: t('更新事件数量与预期不符。') }
+    eventFees.push({ address, feeTORN: formatEther(matches[0].args.newFee), updatedAt: block.timestamp })
+  }
+  // Inclusion, calldata and events prove execution. Historical state reads are a
+  // separate check: an RPC without archive access must not keep this tx pending.
+  const included = { confirmations: count, blockNumber: receipt.blockNumber,
+    gasCostETH: formatEther(receipt.gasUsed * receipt.gasPrice), eventFees }
   const contract = new globalThis.ethers.Contract(TARGET.proxy, FEE_ABI, rpcProvider)
   const updatedFees = []
   for (const address of record.addresses) {
     const event = events.filter(item => item.args.instance.toLowerCase() === address.toLowerCase())
-    const [fee, updated] = await Promise.all([
-      contract.instanceFee(address, { blockTag: receipt.blockNumber }),
-      contract.instanceFeeUpdated(address, { blockTag: receipt.blockNumber })
-    ])
+    let fee, updated
+    try {
+      [fee, updated] = await Promise.all([
+        contract.instanceFee(address, { blockTag: receipt.blockNumber }),
+        contract.instanceFeeUpdated(address, { blockTag: receipt.blockNumber })
+      ])
+    } catch {
+      return { ...included, status: 'chain-confirmed', cacheVerified: false }
+    }
     if (event.length !== 1 || fee !== event[0].args.newFee || Number(updated) !== block.timestamp) {
       return { status: 'verification-failed', confirmations: count, message: t('回执事件与缓存状态不一致。') }
     }
     updatedFees.push({ address, feeTORN: formatEther(fee), updatedAt: Number(updated) })
   }
-  return { status: 'confirmed', confirmations: count, blockNumber: receipt.blockNumber,
-    gasCostETH: formatEther(receipt.gasUsed * receipt.gasPrice), updatedFees }
+  return { ...included, status: 'confirmed', cacheVerified: true, updatedFees }
+}
+
+export async function inspectUpdateWithFallback(providers, record, confirmations = 2) {
+  let progress, failure
+  for (const provider of providers) {
+    try {
+      if ((await provider.getNetwork()).chainId !== TARGET.chainId) throw new Error('Wrong chain: Ethereum mainnet required')
+      const result = await inspectUpdate(provider, record, confirmations)
+      if (!isPending(result) && result.status !== 'tracking-paused') return result
+      if (!progress || result.confirmations > progress.confirmations) progress = result
+    } catch (error) { failure = error }
+  }
+  if (progress) return progress
+  throw failure || new Error('No transaction RPC available')
 }
 
 export function isPending(record) { return ['submitted', 'confirming'].includes(record.status) }

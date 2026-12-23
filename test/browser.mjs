@@ -52,10 +52,29 @@ try {
   browser = await chromium.launch({ headless: true, ...(process.env.CHROME_BIN ? { executablePath: process.env.CHROME_BIN } : { channel: 'chrome' }) })
   const context = await browser.newContext({ viewport: { width: 1440, height: 1050 }, deviceScaleFactor: 1 })
   let forwardedTransactions = 0
+  let unavailableCacheBlock = null, primaryReceiptFailures = 0, backupReceiptReads = 0
   const routeRPC = async route => {
     if (route.request().method() === 'OPTIONS') { await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: '' }); return }
     const body = route.request().postData()
     const requests = JSON.parse(body)
+    const batch = Array.isArray(requests) ? requests : [requests]
+    if (unavailableCacheBlock !== null) {
+      if (batch.some(request => request.method === 'eth_getTransactionReceipt')) {
+        if (route.request().url().includes('publicnode.com')) {
+          primaryReceiptFailures++
+          await sleep(300)
+          const errors = batch.map(request => ({ jsonrpc: '2.0', id: request.id, error: { code: -32000, message: 'Receipt RPC temporarily unavailable' } }))
+          await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(Array.isArray(requests) ? errors : errors[0]) })
+          return
+        }
+        backupReceiptReads++
+      }
+      if (batch.some(request => request.method === 'eth_call' && Number(request.params[1]) === unavailableCacheBlock)) {
+        const errors = batch.map(request => ({ jsonrpc: '2.0', id: request.id, error: { code: -32000, message: 'Archive requests require a personal token' } }))
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(Array.isArray(requests) ? errors : errors[0]) })
+        return
+      }
+    }
     for (const request of Array.isArray(requests) ? requests : [requests]) {
       if (request.method === 'eth_sendTransaction' || request.method === 'eth_sendRawTransaction') forwardedTransactions++
     }
@@ -222,6 +241,29 @@ try {
   await page.locator('#verifiedLabel.verified').waitFor({ timeout: 120000 })
   await page.getByText('Confirmed and fee caches verified', { exact: true }).waitFor()
   assert.equal(forwardedTransactions, 1)
+
+  // Reproduce a stored 1/2 record: receipt RPC fails, backup proves execution,
+  // and historical eth_call is unavailable. It must unlock without resubmission.
+  unavailableCacheBlock = record.blockNumber
+  await page.evaluate(record => {
+    localStorage.setItem('tornado.fee-wallet.transactions.v1', JSON.stringify([{ ...record, status: 'confirming', confirmations: 1, cacheVerified: undefined, updatedFees: undefined }]))
+  }, record)
+  await page.reload()
+  await page.locator('#verifiedLabel.verified').waitFor({ timeout: 120000 })
+  await Promise.all([page.locator('#refreshButton').click(), page.locator('#checkTransactions').click()])
+  await page.getByText('Transaction confirmed; cache check pending', { exact: true }).waitFor({ timeout: 120000 })
+  await page.waitForFunction(() => !document.getElementById('refreshButton').disabled)
+  await page.locator('[data-pool]').first().check()
+  assert.equal(await page.locator('#previewButton').isEnabled(), true)
+  assert(!/Waiting for the previous/.test(await page.locator('#previewButton').innerText()))
+  assert(!/1\/2/.test(await page.locator('#transactionRows').innerText()))
+  assert(primaryReceiptFailures > 0)
+  assert(backupReceiptReads > 0)
+  const recovered = await page.evaluate(() => JSON.parse(localStorage.getItem('tornado.fee-wallet.transactions.v1'))[0])
+  assert.equal(recovered.status, 'chain-confirmed')
+  assert.equal(recovered.cacheVerified, false)
+  assert.equal(forwardedTransactions, 1, 'Recovery must never submit another transaction')
+  await page.screenshot({ path: path.join(output, 'confirmed-cache-unavailable.png'), fullPage: true })
   assert.deepEqual(errors, [])
   const report = {
     status: 'passed', environment: 'Headless Chrome, isolated profile, mock EIP-1193 wallet + local Anvil mainnet fork',
@@ -231,7 +273,8 @@ try {
       'free pools hidden in both views', 'other assets require manual selection', 'manual selection survives refresh', 'other asset caches unchanged by default update', 'language switch preserves selection and calldata',
       'desktop render', 'mobile no page overflow in both languages', 'asset and due filters', 'wallet connection cancellation',
       'network switch', 'account-change invalidates preview', 'transaction cancellation without broadcast',
-      'zero ETH value + fixed updateFees target', 'two confirmations and event/storage verification', 'record recovery on reload'],
+      'zero ETH value + fixed updateFees target', 'two confirmations and event/storage verification', 'record recovery on reload',
+      'receipt RPC failover', 'archive failure unlocks after verified inclusion', 'refresh does not interrupt receipt checks', 'recovery does not submit a duplicate transaction'],
     consoleErrors: errors, screenshots: ['desktop.png', 'mobile.png', 'preview.png', 'confirmed.png']
   }
   fs.writeFileSync(path.join(output, 'browser-report.json'), JSON.stringify(report, null, 2) + '\n')
